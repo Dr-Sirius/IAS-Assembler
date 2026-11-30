@@ -6,13 +6,13 @@ LINK.o := $(CXX)
 
 .PHONY: all clean handin
 
-main: main.cpp
-	$(CXX) $(CXXFLAGS) -o $(PROGRAM) main.cpp
+asm: asm.cpp
+	$(CXX) $(CXXFLAGS) -o $(PROGRAM) asm.cpp
 
 all : main run
 
 clean :
-	rm -f main.o 
+	rm -f asm.o 
 
 run:
 	./${PROGRAM}

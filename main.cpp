@@ -803,7 +803,9 @@ int64_t loadInstrIntoBytes(int40_t address, INSTRUCTION instr1 = {HALT},
  *
  **/
 int64_t loadMemIntoBytes(int40_t address, int40_t var) {
-  int64_t mem = (address.getVal() << 40) | var.getVal();
+  int64_t mem = (address.getVal() << 40) | (var.getVal() & 0xffffffffff);
+  std::println("Var addr: {}, Var val: {}", address.getVal(), var.getVal());
+  std::println("Var 64-bit val: {}", mem);
   return mem;
 }
 
@@ -1068,6 +1070,10 @@ void tokensToBytes(const std::vector<NToken> &tokens, std::string fileName) {
   for (size_t i = 0; i < instrBytes.size(); ++i) {
     std::println("INSTRS: {}, VAL: {}", binString(instrBytes[i]),
                  instrBytes[i]);
+  }
+
+  for (size_t i = 0; i < memBytes.size(); ++i) {
+    std::println("VARS: {}, VAL: {}", binString(memBytes[i]), memBytes[i]);
   }
 
   writeBytesToFile(memBytes, fileName, "imm");
