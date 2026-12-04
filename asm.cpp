@@ -736,7 +736,8 @@ void ntokensize(std::vector<NToken> &tokens,
     if (base != BASE_OPCODE::NONE) {
       prevBase = base;
 
-      if (it + 1 == inp.end()) {
+      if (it + 1 == inp.end() ||
+          strToBASEOPCODE(*(it + 1)) != BASE_OPCODE::NONE) {
         tokens.push_back({.type = NTOKEN_TYPE::OPCODE,
                           .val = 0,
                           .loc = loc,
