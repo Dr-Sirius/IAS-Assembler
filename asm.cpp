@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <print>
@@ -783,8 +784,7 @@ int64_t loadInstrIntoBytes(int40_t address, INSTRUCTION instr1 = {HALT},
   int40_t instruction = ((int64_t)instr1.opcode << 32) |
                         (instr1.operand << 20) |
                         ((int64_t)instr2.opcode << 12) | instr2.operand;
-  std::println("LIIB: {}, ADDR: {}, ADDRS: {}", binString(instruction),
-               binString(address), address.getVal() << 40);
+  std::println("Instruction: {}", binString(instruction.getVal()));
   int64_t mem = (address.getVal() << 40) | instruction.getVal();
   return mem;
 }
@@ -1019,6 +1019,26 @@ std::vector<int64_t> tokensToVars(const std::vector<NToken> &tokens) {
   return mem;
 }
 
+std::vector<int64_t> tokensToInstrs2(std::vector<NToken> &tokens) {
+  std::vector<int64_t> mem;
+  size_t tkSize = tokens.size();
+  size_t instrsSize = tkSize % 2 != 0 ? tkSize + 1 : tkSize;
+  std::vector<std::pair<INSTRUCTION, int40_t>> instrs(instrsSize);
+
+  for (size_t i = 0; i < tkSize; ++i) {
+    instrs[i] = {
+        {.opcode = tokens[i].op, .operand = (int16_t)tokens[i].val.getVal()},
+        tokens[i].loc};
+  }
+
+  for (size_t i = 0; i < instrsSize; i += 2) {
+    mem.push_back(loadInstrIntoBytes(instrs[i].second, instrs[i].first,
+                                     instrs[i + 1].first));
+  }
+
+  return mem;
+}
+
 std::vector<int64_t> tokensToInstrs(std::vector<NToken> &tokens) {
   std::vector<int64_t> mem;
 
@@ -1028,9 +1048,18 @@ std::vector<int64_t> tokensToInstrs(std::vector<NToken> &tokens) {
   const size_t tkSize = tokens.size() - 1;
 
   for (size_t i = 0; i < tkSize; i += 2) {
+    std::string st1 = std::format(
+        "TYPE: {}, VAL: {}, LOC: {}, LINE: {}, OP: {}", (int32_t)tokens[i].type,
+        tokens[i].val.getVal(), tokens[i].loc.getVal(), tokens[i].line,
+        (int8_t)tokens[i].op);
+    std::string st2 = std::format(
+        "TYPE: {}, VAL: {}, LOC: {}, LINE: {}, OP: {}",
+        (int32_t)tokens[i + 1].type, tokens[i + 1].val.getVal(),
+        tokens[i + 1].loc.getVal(), tokens[i + 1].line, (int8_t)tokens[i].op);
+
+    std::println("Tk[{}]: {} | Tk[{}]: {}", i, st1, i + 1, st2);
     instr1 = {.opcode = tokens[i].op,
               .operand = (int16_t)tokens[i].val.getVal()};
-
     if (i + 1 >= tkSize) {
       std::println("TINSTRS1: OP-{} OPR-{}, TINSTRS2: OP-{} OPR-{}",
                    (int8_t)instr1.opcode, instr1.operand, (int8_t)instr2.opcode,
@@ -1064,7 +1093,7 @@ void tokensToBytes(const std::vector<NToken> &tokens, std::string fileName) {
     ++it;
   }
 
-  std::vector<int64_t> instrBytes = tokensToInstrs(instrs);
+  std::vector<int64_t> instrBytes = tokensToInstrs2(instrs);
   std::vector<int64_t> memBytes = tokensToVars(memTokens);
 
   for (size_t i = 0; i < instrBytes.size(); ++i) {
@@ -1108,9 +1137,7 @@ int main(int argc, char *argv[]) {
   if (argc == 1) {
     std::println("ERROR: no input files");
     std::println("Expected: iasm [options] <IAS source file>");
-    std::println("Options:\n -warn-num {:>50}\n -warn-line {:>56}",
-                 "Output warning if program has multiple errors",
-                 "Output invalid OPCODES and the line number in source");
+    std::println("{}", options);
     return EXIT_FAILURE;
   }
 
