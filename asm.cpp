@@ -15,35 +15,23 @@ using std::ifstream;
 bool WARN_NUM = false;
 bool WARN_LINE = false;
 bool SHOW_INSTR = false;
+bool SHOW_LINE = false;
 
 std::vector<std::string> errorBuffer;
+std::vector<std::string> fileContents;
 
 std::string options = std::format(
     "Options:\n -help {:>33}\n -warn-num {:>50}\n -warn-line {:>56}\n "
-    "-show-instr {:>32}",
+    "-show-instr {:>32}\n -show-line {:>40}",
     "Display this information", "Output warning if program has multiple errors",
     "Output invalid OPCODES and the line number in source",
-    "Output instructions in binary");
+    "Output instructions in binary", "Show entire line where error occured");
 
 size_t errorCount = 0;
 
 enum class TOKEN_TYPE { OPCODE, ARG, MARG, LOC, VAR, NONE };
 
 enum class NTOKEN_TYPE { OPCODE, VAR, NONE };
-
-/**
- * Struct for holding Token information
- *
- * #### Members:
- * `token`  - TOKEN_TYPE of Token
- * `val`    - string value of Token
- * `line`   - Line in source file where Token originates
- */
-struct Token {
-  TOKEN_TYPE token;
-  int line = -1;
-  std::string val;
-};
 
 struct int40_t {
 private:
@@ -153,6 +141,14 @@ enum OPCODES : int8_t {
   STOR_M = 0b00100001, // 33 - Store AC at M
 };
 
+/**
+ * Struct for holding Token information
+ *
+ * #### Members:
+ * `token`  - TOKEN_TYPE of Token
+ * `val`    - string value of Token
+ * `line`   - Line in source file where Token originates
+ */
 struct NToken {
   NTOKEN_TYPE type;
   int40_t val;
@@ -269,52 +265,27 @@ std::vector<std::string> splitLine(const std::string &line) {
 }
 
 /**
- * @brief Retrieves the memory arguments from a string as Tokens. The first
- token being the type, and the second being the val
+ * @brief Retrieves the argument from a string, returning the arg type as a
+ string and mem arg as int40_t
  *
  *
  * @param str A const ref to the string containing the args
- * @return a pair of tokens, first being the arg type and the second being the
- memory arg
+ * @return a pair consisting of string and int40_t, first being the arg type and
+ the second being the memory arg
  *
  * #### Usage:
  * ```cpp
    std::string marg = "M(13,20:39)"
- * std::pair<Token,Token> margVal = getMemArg(marg); // returns
- Token{TOKEN_TYPE::ARG,"M(20:39)",-1} & Token{TOKEN_TYPE::MARG,"13",-1}
+ * std::pair<std::string,int40_t> margVal = getMarg(marg); // returns
+ {"M(20:39)",13}
  * ```
  * Another example
  * ```cpp
  * std::string marg = "|M(13)|"
- * std::pair<Token,Token> margVal = getMemArg(marg); // returns
- Token{TOKEN_TYPE::ARG,"|M()|",-1} & Token{TOKEN_TYPE::MARG,"13",-1}
+ * std::pair<Token,Token> margVal = getMemArg(marg); // returns {"M()",13}
  * ```
  *
  **/
-std::pair<Token, Token> getMemArg(const std::string &str) {
-
-  std::string arg;
-  std::string marg;
-
-  bool stopDigits = false;
-
-  for (int c = 0; c < str.length(); ++c) {
-    if (isdigit(str[c]) && !stopDigits) {
-      if (str[c + 1] == ',') {
-        stopDigits = true;
-      }
-      marg += str[c];
-    } else {
-      if (str[c] == ',')
-        continue;
-      arg += str[c];
-    }
-  }
-
-  return {{.token = TOKEN_TYPE::ARG, .val = arg},
-          {.token = TOKEN_TYPE::MARG, .val = marg}};
-}
-
 std::pair<std::string, int40_t> getMarg(const std::string &str) {
   std::string arg;
   std::string marg;
@@ -334,7 +305,6 @@ std::pair<std::string, int40_t> getMarg(const std::string &str) {
     }
   }
 
-  std::println("MARG: {}", marg);
   if (marg == "") {
     return {arg, 0};
   }
@@ -342,64 +312,26 @@ std::pair<std::string, int40_t> getMarg(const std::string &str) {
   return {arg, int40_t(std::stoi(marg))};
 }
 
-/**
- * @brief Converts a line into Tokens and adds them to a provided vector of
- Tokens
- *
- *
- * @param tokens A ref to a vector of Tokens for the new tokens to be added to
- * @param inp a const ref to a vector of Strings to be tokenized
- * @param line an int representing the line number in the source file where the
- tokens are from
- *
- * #### Usage:
- * ```cpp
- * std::vector<Token> tokens;
- * int lineNumber = 1;
- * while (getline(file, st)) {
- *
- *   std::string nString = removeComment(st);
- *  if (nString.length() > 0) {
- *     tokenize(tokens, splitLine(nString),lineNumber);
- *   }
- *   ++lineNumber;
- * }
- * ```
- *  the vector of Tokens after running with a source file of `"001 LOAD M(0) ADD
- M(2)"`
-  ```cpp
-  {
-  Token{TOKEN_TYPE::LOC,"1",1},
-  Token{TOKEN_TYPE::OPCODE,"LOAD",1},
-  Token{TOKEN_TYPE::ARG,"M()",1},
-  Token{TOKEN_TYPE::MARG,"0",1},
-  Token{TOKEN_TYPE::OPCODE,"ADD",1},
-  Token{TOKEN_TYPE::ARG,"M()",1},
-  Token{TOKEN_TYPE::MARG,"2",1}
-  }
-  ```
- **/
-void tokenize(std::vector<Token> &tokens, const std::vector<std::string> &inp,
-              int line) {
-  tokens.push_back({.token = TOKEN_TYPE::LOC, .val = inp[0]});
-  if (inp.size() == 2) {
-    tokens.push_back({.token = TOKEN_TYPE::VAR, .val = inp[1]});
-    return;
-  }
+bool isMarg(const std::string &str) {
+  std::string arg;
+  std::string marg;
 
-  for (int i = 1; i < inp.size(); ++i) {
-    BASE_OPCODE code = strToBASEOPCODE(inp[i]);
-    if (code == BASE_OPCODE::NONE) {
-      std::pair<Token, Token> args = getMemArg(inp[i]);
-      tokens.push_back(args.first);
-      if (args.second.val == "" && args.second.token == TOKEN_TYPE::MARG)
-        continue;
-      tokens.push_back(args.second);
+  bool stopDigits = false;
+
+  for (int c = 0; c < str.length(); ++c) {
+    if (isdigit(str[c]) && !stopDigits) {
+      if (str[c + 1] == ',') {
+        stopDigits = true;
+      }
+      marg += str[c];
     } else {
-      tokens.push_back(
-          {.token = TOKEN_TYPE::OPCODE, .line = line, .val = inp[i]});
+      if (str[c] == ',')
+        continue;
+      arg += str[c];
     }
   }
+
+  return arg != "" && marg != "";
 }
 
 /**
@@ -555,67 +487,24 @@ OPCODES getStorOPCODE(std::string val, int line) {
 }
 
 /**
- * @brief Retrieves the OPCODES enum that corresponds with provided Tokens
+ * @brief Retrieves the OPCODES enum that corresponds with BASE_OPCODE and arg
+ type
  *
  *
- * @param opcode An opcode Token
-   @param arg A token containing the arg for the opcode
+ * @param op A BASE_OPCODE opcode
+   @param arg arg type of opcode
+   @param line line where opcode is found
  * @return an OPCODES
  *
  * #### Usage:
  * ```cpp
-   Token op = Token{TOKEN_TYPE::OPCODE,"ADD",1};
-   Token arg = Token{TOKEN_TYPE::ARG, "M()",1};
- * OPCODES opcode = convertBaseOPTOOP(op,arg); // returns OPCODES::ADD_M
+
+   BASE_OPCODE bop = BASE_OPCODE::ADD;
+   std::string arg = "M()";
+ * OPCODES opcode = getOpCode(bop,arg); // returns OPCODES::ADD_M
  * ```
  **/
-OPCODES convertBaseOPTOOP(Token opcode, Token arg) {
-  BASE_OPCODE op = strToBASEOPCODE(opcode.val);
-  switch (op) {
-  case BASE_OPCODE::LOAD:
-    return getLoadOPCODE(arg.val, opcode.line);
-    break;
-
-  case BASE_OPCODE::ADD:
-    return getArithOPCODE(op, arg.val, opcode.line);
-    break;
-
-  case BASE_OPCODE::SUB:
-    return getArithOPCODE(op, arg.val, opcode.line);
-    break;
-
-  case BASE_OPCODE::MUL:
-    return getArithOPCODE(op, arg.val, opcode.line);
-    break;
-
-  case BASE_OPCODE::DIV:
-    return getArithOPCODE(op, arg.val, opcode.line);
-    break;
-
-  case BASE_OPCODE::JUMP:
-    return getJumpOPCODE(arg.val, opcode.line);
-    break;
-
-  case BASE_OPCODE::STOR:
-    return getStorOPCODE(arg.val, opcode.line);
-    break;
-
-  case BASE_OPCODE::LSH:
-    return OPCODES::LSH;
-    break;
-
-  case BASE_OPCODE::RSH:
-    return OPCODES::RSH;
-    break;
-
-  default:
-    return OPCODES::HALT;
-    break;
-  }
-}
-
 OPCODES getOpCode(BASE_OPCODE op, std::string arg, int32_t line) {
-
   switch (op) {
   case BASE_OPCODE::LOAD:
     return getLoadOPCODE(arg, line);
@@ -652,7 +541,9 @@ OPCODES getOpCode(BASE_OPCODE op, std::string arg, int32_t line) {
   case BASE_OPCODE::RSH:
     return OPCODES::RSH;
     break;
-
+  case BASE_OPCODE::NONE:
+    return OPCODES::HALT;
+    break;
   default:
     return OPCODES::HALT;
     break;
@@ -664,12 +555,16 @@ OPCODES getOpCode(BASE_OPCODE op, std::string arg, int32_t line) {
  *
  *
  * @param n Number to be converted to binary string
- * @return 32-bit binary string representation of n
+ * @return 64-bit binary string representation of n
  *
  * #### Usage:
+
  * ```cpp
- * std::string bin = binString(11); // returns "0000 0000 0000 1011"
+ * std::string bin = binString(11); // returns "0000 0000 0000 0000 0000 0000
+ * 0000 0000 0000 0000 0000 0000 0000 0000
+ * 0000 1011"
  * ```
+
  **/
 std::string binString(int64_t n) {
 
@@ -692,6 +587,19 @@ std::string binString(int64_t n) {
   return nBin;
 }
 
+/**
+ * @brief Converts number into binary string representation
+ *
+ *
+ * @param n Number to be converted to binary string
+ * @return 40-bit binary string representation of n
+ *
+ * #### Usage:
+ * ```cpp
+ * std::string bin = binString(11); // returns "0000 0000 0000 0000 0000 0000
+ * 0000 0000 0000 1011"
+ * ```
+ **/
 std::string binString(int40_t n) {
 
   std::bitset<40> num(n.getVal());
@@ -713,13 +621,46 @@ std::string binString(int40_t n) {
   return nBin;
 }
 
+/**
+ * @brief Converts a line into NTokens and adds them to a provided vector of
+ NTokens
+ *
+ *
+ * @param tokens A ref to a vector of NTokens for the new tokens to be added to
+ * @param inp a const ref to a vector of Strings to be tokenized
+ * @param line an int representing the line number in the source file where the
+ tokens are from
+ *
+ * #### Usage:
+ * ```cpp
+ * std::vector<NToken> tokens;
+ * int lineNumber = 1;
+ * while (getline(file, st)) {
+ *
+ *   std::string nString = removeComment(st);
+ *  if (nString.length() > 0) {
+ *     ntokenize(tokens, splitLine(nString),lineNumber);
+ *   }
+ *   ++lineNumber;
+ * }
+ * ```
+ *
+ * the vector of NTokens after running with a source file of `"001 LOAD M(0) ADD
+ M(2)"`
+
+  ```cpp
+  {
+    NToken{NTOKEN_TYPE::OPCODE,0,1,0,OPCODES::LOAD_M},
+    NToken{NTOKEN_TYPE::OPCODE,2,1,0,OPCODES::ADD_M}
+  }
+  ```
+ **/
 void ntokensize(std::vector<NToken> &tokens,
                 const std::vector<std::string> &inp, int line) {
 
   int40_t loc = int40_t(std::stoi(inp[0]));
 
   auto it = inp.begin() + 1;
-  std::println("IT: {}", *it);
   if (it + 1 == inp.end()) {
     tokens.push_back({.type = NTOKEN_TYPE::VAR,
                       .val = int40_t(std::stoi(*it)),
@@ -727,8 +668,9 @@ void ntokensize(std::vector<NToken> &tokens,
                       .line = line});
     return;
   }
-  BASE_OPCODE base;
-  BASE_OPCODE prevBase;
+  BASE_OPCODE base = BASE_OPCODE::NONE;
+  BASE_OPCODE prevBase = BASE_OPCODE::NONE;
+
   while (it != inp.end()) {
     std::println("IT: {}", *it);
     base = strToBASEOPCODE(*it);
@@ -758,6 +700,20 @@ void ntokensize(std::vector<NToken> &tokens,
       newToken.loc = loc;
       tokens.push_back(newToken);
     }
+
+    if (base == prevBase && !isMarg(*it)) {
+      if (WARN_LINE)
+        errorBuffer.push_back(
+            std::format("LINE {}:  \"{}\" IS NOT A VALID OPCODE", line, *it));
+      if (SHOW_LINE) {
+        errorBuffer.push_back(
+            std::format("\033[31merror: \033[0mInvalid OPCODE\n\t\t{} | "
+                        "\033[90m{}\033[0m\n",
+                        line, fileContents[line - 1]));
+
+        ++errorCount;
+      }
+    }
     ++it;
   }
 }
@@ -768,15 +724,15 @@ void ntokensize(std::vector<NToken> &tokens,
  * @param address Memory address to load instructions
  * @param instr1 Instruction to be loaded into left hand side of memory block,
  * Defaults to HALT instruction
- * @param instr2 Instruction to be loaded into right hand side of memory block,
- * Defaults to HALT instruction
+ * @param instr2 Instruction to be loaded into right hand side of memory
+ * block, Defaults to HALT instruction
  *
  * #### Usage:
  * ```cpp
  * INSTRUCTION leftInstr =  {LOAD_M,0};
  * INSTRUCTION rightInstr = {ADD_M,10};
- * loadInstrIntoBytes(1,leftInstr,rightInstr); //returns uint64_t == 0000 0000
- * 0000 0000 0000 0001 0000 0001 0000 0000 0101 0000 1010
+ * loadInstrIntoBytes(1,leftInstr,rightInstr); //returns int64_t == 0000 0000
+ * 0001 0000 0000 0000 0000 0001 0000 0000 0101 0000 1010
  * ```
  *
  **/
@@ -785,7 +741,6 @@ int64_t loadInstrIntoBytes(int40_t address, INSTRUCTION instr1 = {HALT},
   int40_t instruction = ((int64_t)instr1.opcode << 32) |
                         (instr1.operand << 20) |
                         ((int64_t)instr2.opcode << 12) | instr2.operand;
-  std::println("Instruction: {}", binString(instruction.getVal()));
   int64_t mem = (address.getVal() << 40) | instruction.getVal();
   return mem;
 }
@@ -794,24 +749,22 @@ int64_t loadInstrIntoBytes(int40_t address, INSTRUCTION instr1 = {HALT},
  * @brief Loads given Memory into 8 bytes (64-bit)
  *
  * @param address Memory address to load instructions
- * @param var value in memory to be loaded into bottom 32-bits memory
+ * @param var value in memory to be loaded into bottom 40-bits of memory
  *
  * #### Usage:
  * ```cpp
- * loadMemIntoBytes(1,105); //returns uint64_t == 0000 0000 0000 0000 0000 0001
+ * loadMemIntoBytes(1,105); //returns int64_t == 0000 0000 0000 0001 0000 0000
  * 0000 0000 0000 0000 00000 0000 0011 0100
  * ```
  *
  **/
 int64_t loadMemIntoBytes(int40_t address, int40_t var) {
   int64_t mem = (address.getVal() << 40) | (var.getVal() & 0xffffffffff);
-  std::println("Var addr: {}, Var val: {}", address.getVal(), var.getVal());
-  std::println("Var 64-bit val: {}", mem);
   return mem;
 }
 
 /**
- * @brief Writes provided vector of unsigned 64-bits to binary file created with
+ * @brief Writes provided vector of signed 64-bits to binary file created with
  * given name and extension
  *
  * @param bytes vector of bytes to be written to file
@@ -820,7 +773,7 @@ int64_t loadMemIntoBytes(int40_t address, int40_t var) {
  *
  * #### Usage:
  * ```cpp
- * std::vector<uint64_t> vecOfBytes = ......;
+ * std::vector<int64_t> vecOfBytes = ......;
  * writeBytesToFile(vecOfBytes, "hello",".bin"); // produces hello.bin
  * containing data from vecOfBytes
  * ```
@@ -838,178 +791,6 @@ void writeBytesToFile(std::vector<int64_t> bytes, std::string fileName,
   output.close();
 }
 
-/**
- * @brief Converts provided vector of Tokens to vector of ```uint64_t``` bytes
- * in the IAS memory map format
- *
- *
- * Is a wrapper around:
- * ```cpp
- * loadMemIntoBytes
- * ```
- *
- * @param tokens vector of Tokens to be converted
- * #### Usage:
- * ```cpp
- * std::vector<Tokens> tokens = .....;
- * convertTokensToMemory(tokens); // produces a vector of uint64_t
- * ```
- *
- **/
-std::vector<uint64_t> convertTokensToMemory(const std::vector<Token> &tokens) {
-  std::vector<uint64_t> mem;
-
-  int8_t addr;
-  int32_t var;
-
-  for (size_t i = 0; i < tokens.size(); i += 2) {
-    addr = std::stoi(tokens[i].val);
-    var = std::stoi(tokens[i + 1].val);
-    mem.push_back(loadMemIntoBytes(addr, var));
-  }
-
-  return mem;
-}
-
-/**
- * @brief Converts provided vector of Tokens to vector of ```uint64_t``` bytes
- * in the IAS instruction map format
- *
- * Is a wrapper around:
- * ```cpp
- * loadInstrIntoBytes
- * ```
- *
- * @param tokens vector of Tokens to be converted
- * #### Usage:
- * ```cpp
- * std::vector<Tokens> tokens = .....;
- * convertTokensToInstructions(tokens); // produces a vector of uint64_t
- * ```
- *
- **/
-std::vector<uint64_t>
-convertTokensToInstructions(const std::vector<Token> &tokens) {
-  std::vector<uint64_t> instrs;
-
-  int8_t addr;
-  INSTRUCTION instr1;
-  INSTRUCTION instr2;
-  bool load = false;
-
-  for (size_t i = 0; i < tokens.size(); ++i) {
-
-    bool isOutOfBounds = i + 2 > tokens.size();
-
-    if (load) {
-      instrs.push_back(loadInstrIntoBytes(addr, instr1, instr2));
-      load = false;
-    }
-
-    if (tokens[i].token == TOKEN_TYPE::LOC) {
-      addr = std::stoi(tokens[i].val);
-      continue;
-    }
-
-    if (tokens[i].token == TOKEN_TYPE::OPCODE &&
-        tokens[i - 1].token == TOKEN_TYPE::LOC) {
-      OPCODES op = convertBaseOPTOOP(tokens[i], tokens[i + 1]);
-
-      if (!isOutOfBounds && tokens[i + 2].token == TOKEN_TYPE::MARG) {
-        int8_t memadd = std::stoi(tokens[i + 2].val);
-        instr1 = {op, memadd};
-        ++i;
-        continue;
-      }
-      instr1 = {op};
-      continue;
-    }
-
-    if (!isOutOfBounds && tokens[i].token == TOKEN_TYPE::OPCODE &&
-        tokens[i - 1].token != TOKEN_TYPE::LOC) {
-      OPCODES op = convertBaseOPTOOP(tokens[i], tokens[i + 1]);
-      if (tokens[i + 2].token == TOKEN_TYPE::MARG) {
-        int8_t memadd = std::stoi(tokens[i + 2].val);
-        instr2 = {op, memadd};
-        ++i;
-        load = true;
-        continue;
-      }
-      instr2 = {op};
-
-      load = true;
-      continue;
-    }
-
-    if (tokens[i].token == TOKEN_TYPE::OPCODE && i + 1 >= tokens.size()) {
-      OPCODES op = convertBaseOPTOOP(tokens[i], {});
-      instr2 = {op};
-
-      load = true;
-    }
-    if (i + 1 >= tokens.size() && !load) {
-      instrs.push_back(loadInstrIntoBytes(addr, instr1, instr2));
-    }
-  }
-
-  if (load) {
-    instrs.push_back(loadInstrIntoBytes(addr, instr1, instr2));
-  }
-
-  if (SHOW_INSTR) {
-    std::println("\nInstructions:");
-    for (const int64_t &t : instrs) {
-      std::println("\tINSTR: {}", binString(t));
-    }
-  }
-
-  return instrs;
-}
-
-/**
- * @brief Converts provided vector of Tokens to vector of ```uint64_t``` bytes
- * and writes them to appropriate IAS map file. Memory tokens get written to a
- * bin file with the provided  with ```.imm``` extension. Instruction tokens get
- * written to a bin file with the provided  with ```.iim``` extension
- *
- * Is a wrapper around:
- * ```cpp
- * convertTokensToMemory && convertTokensToInstructions
- * ```
- *
- * @param tokens vector of Tokens to be converted and written to file
- * @param fileName string containing desired name for ```.imm``` and ```.iim```
- * files
- * #### Usage:
- * ```cpp
- * std::vector<Tokens> tokens = ......;
- * convertTokensToBytes(tokens); // t
- * ```
- *
- **/
-// void convertTokensToBytes(const std::vector<Token> &tokens,
-// std::string fileName) {
-// std::vector<Token> memTokens;
-// std::vector<Token> instrs;
-
-// for (int i = 0; i < tokens.size(); ++i) {
-
-// if (tokens[i].token == TOKEN_TYPE::LOC &&
-// tokens[i + 1].token == TOKEN_TYPE::VAR) {
-// memTokens.push_back(tokens[i]);
-// memTokens.push_back(tokens[i + 1]);
-// ++i;
-// continue;
-// }
-// instrs.push_back(tokens[i]);
-// }
-// std::vector<uint64_t> instrBytes = convertTokensToInstructions(instrs);
-// std::vector<uint64_t> memBytes = convertTokensToMemory(memTokens);
-
-// writeBytesToFile(memBytes, fileName, "imm");
-// writeBytesToFile(instrBytes, fileName, "iim");
-// }
-
 std::vector<int64_t> tokensToVars(const std::vector<NToken> &tokens) {
   std::vector<int64_t> mem;
 
@@ -1020,7 +801,7 @@ std::vector<int64_t> tokensToVars(const std::vector<NToken> &tokens) {
   return mem;
 }
 
-std::vector<int64_t> tokensToInstrs2(std::vector<NToken> &tokens) {
+std::vector<int64_t> tokensToInstrs(std::vector<NToken> &tokens) {
   std::vector<int64_t> mem;
   size_t tkSize = tokens.size();
   size_t instrsSize = tkSize % 2 != 0 ? tkSize + 1 : tkSize;
@@ -1040,46 +821,31 @@ std::vector<int64_t> tokensToInstrs2(std::vector<NToken> &tokens) {
   return mem;
 }
 
-std::vector<int64_t> tokensToInstrs(std::vector<NToken> &tokens) {
-  std::vector<int64_t> mem;
+/**
+ * @brief Converts provided vector of NTokens to vector of ```int64_t``` bytes
+ * and writes them to appropriate IAS map file. Memory tokens get written to a
+ * bin file with the provided  with ```.imm``` extension. Instruction tokens
+ get
+ * written to a bin file with the provided  with ```.iim``` extension
+ *
+ * Is a wrapper around:
+ * ```cpp
+ * tokensToInstrs && tokensToVars
+ * ```
+ *
+ * @param tokens vector of Tokens to be converted and written to file
+ * @param fileName string containing desired name for ```.imm``` and
+ ```.iim```
+ * files
+ * #### Usage:
+ * ```cpp
 
-  INSTRUCTION instr1;
-  INSTRUCTION instr2;
+ * std::vector<NTokens> tokens = ......;
+ * convertTokensToBytes(tokens);
 
-  const size_t tkSize = tokens.size() - 1;
-
-  for (size_t i = 0; i < tkSize; i += 2) {
-    std::string st1 = std::format(
-        "TYPE: {}, VAL: {}, LOC: {}, LINE: {}, OP: {}", (int32_t)tokens[i].type,
-        tokens[i].val.getVal(), tokens[i].loc.getVal(), tokens[i].line,
-        (int8_t)tokens[i].op);
-    std::string st2 = std::format(
-        "TYPE: {}, VAL: {}, LOC: {}, LINE: {}, OP: {}",
-        (int32_t)tokens[i + 1].type, tokens[i + 1].val.getVal(),
-        tokens[i + 1].loc.getVal(), tokens[i + 1].line, (int8_t)tokens[i].op);
-
-    std::println("Tk[{}]: {} | Tk[{}]: {}", i, st1, i + 1, st2);
-    instr1 = {.opcode = tokens[i].op,
-              .operand = (int16_t)tokens[i].val.getVal()};
-    if (i + 1 >= tkSize) {
-      std::println("TINSTRS1: OP-{} OPR-{}, TINSTRS2: OP-{} OPR-{}",
-                   (int8_t)instr1.opcode, instr1.operand, (int8_t)instr2.opcode,
-                   instr2.operand);
-      mem.push_back(loadInstrIntoBytes(tokens[i].loc, instr1));
-      break;
-    }
-
-    instr2 = {.opcode = tokens[i + 1].op,
-              .operand = (int16_t)tokens[i + 1].val.getVal()};
-    std::println("TINSTRS1: OP-{} OPR-{}, TINSTRS2: OP-{} OPR-{}",
-                 (int8_t)instr1.opcode, instr1.operand, (int8_t)instr2.opcode,
-                 instr2.operand);
-    mem.push_back(loadInstrIntoBytes(tokens[i].loc, instr1, instr2));
-  }
-
-  return mem;
-}
-
+ * ```
+ *
+ **/
 void tokensToBytes(const std::vector<NToken> &tokens, std::string fileName) {
   std::vector<NToken> memTokens;
   std::vector<NToken> instrs;
@@ -1094,16 +860,14 @@ void tokensToBytes(const std::vector<NToken> &tokens, std::string fileName) {
     ++it;
   }
 
-  std::vector<int64_t> instrBytes = tokensToInstrs2(instrs);
+  std::vector<int64_t> instrBytes = tokensToInstrs(instrs);
   std::vector<int64_t> memBytes = tokensToVars(memTokens);
 
-  for (size_t i = 0; i < instrBytes.size(); ++i) {
-    std::println("INSTRS: {}, VAL: {}", binString(instrBytes[i]),
-                 instrBytes[i]);
-  }
-
-  for (size_t i = 0; i < memBytes.size(); ++i) {
-    std::println("VARS: {}, VAL: {}", binString(memBytes[i]), memBytes[i]);
+  if (SHOW_INSTR) {
+    for (size_t i = 0; i < instrBytes.size(); ++i) {
+      std::println("INSTRS: {}, VAL: {}", binString(instrBytes[i]),
+                   instrBytes[i]);
+    }
   }
 
   writeBytesToFile(memBytes, fileName, "imm");
@@ -1166,6 +930,11 @@ int main(int argc, char *argv[]) {
       SHOW_INSTR = true;
       continue;
     }
+
+    if (!strcmp(argv[i], "-show-line")) {
+      SHOW_LINE = true;
+      continue;
+    }
     if (std::filesystem::exists(argv[i])) {
       std::println("ERROR: FILE: <IAS source file> must NOT come before "
                    "arguments \nAssembler terminated",
@@ -1199,6 +968,9 @@ int main(int argc, char *argv[]) {
   while (getline(file, st)) {
 
     std::string nString = removeComment(st);
+
+    fileContents.push_back(nString);
+
     if (nString.length() > 0) {
       // tokenize(tokens, splitLine(nString), lineNumber);
       ntokensize(tk, splitLine(nString), lineNumber);
@@ -1206,11 +978,11 @@ int main(int argc, char *argv[]) {
     ++lineNumber;
   }
 
-  for (const NToken &t : tk) {
-    std::println("TYPE: {}, VAL: {}, LOC: {}, LINE: {}, OP: {}",
-                 (int32_t)t.type, t.val.getVal(), t.loc.getVal(), t.line,
-                 (int8_t)t.op);
-  }
+  // for (const NToken &t : tk) {
+  // std::println("TYPE: {}, VAL: {}, LOC: {}, LINE: {}, OP: {}",
+  // (int32_t)t.type, t.val.getVal(), t.loc.getVal(), t.line,
+  // (int8_t)t.op);
+  // }
 
   // convertTokensToBytes(tokens, removeExtension(argv[argc - 1]));
 
