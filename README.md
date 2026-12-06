@@ -39,12 +39,14 @@ However, the assembled program may not behave correctly when ran using the [IAS-
 
 ### Usage
 The assembler has support for command line args with the following options
-| Option         | Description                                            |
-| :------------  | :---------------                                       |
-| -help          | Displays options and usage for assembler               |
-| -warn-num      | Output warning if program has multiple errors          |
-| -warn-line     | Output invalid OPCODES and the line number in source   |
-| -show-instr    | Output instructions in binary                          |
+| Option         | Description                                                    |
+| :------------  | :---------------                                               |
+| -help          | Displays options and usage for assembler                       |
+| -warn-num      | Output warning if program has multiple errors                  |
+| -warn-line     | Output invalid OPCODES and the line number in source           |
+| -show-instr    | Output instructions in binary                                  |
+| -show-line     | Show entire line where error occured                           |
+| -failw=\<num\>   | Fail assembling when after specified number or more of errors|
 
 Usage of the args looks like
 `Usage: iasm [options] <IAS source file>`
