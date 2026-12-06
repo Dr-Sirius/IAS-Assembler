@@ -9,12 +9,12 @@
 004 1 ; decr
 
 ; Decr n by 2, so that 1 or 0 is < 0, jump to MEM ADDR 15
-005 LOD M(3) SUB M(4) 
+005 LOAD M(3) SUB M(4) 
 006 SUB M(4) JUMP M(15,0:19)
 
 ; Load n then decr by 2, then Stor change to n
 ; This is so we iterate in the range of [n-1,0)
-007 LOA M(3) SUB M(4)
+007 LOAD M(3) SUB M(4)
 008 SUB M(4) STOR M(3)
 
 ; Load prev1 and Add prev2 together, then Stor in curr

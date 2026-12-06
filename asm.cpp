@@ -16,16 +16,20 @@ bool WARN_NUM = false;
 bool WARN_LINE = false;
 bool SHOW_INSTR = false;
 bool SHOW_LINE = false;
+bool FAIL_WHEN = false;
+
+size_t FAIL_COUNT = 0;
 
 std::vector<std::string> errorBuffer;
 std::vector<std::string> fileContents;
 
 std::string options = std::format(
     "Options:\n -help {:>33}\n -warn-num {:>50}\n -warn-line {:>56}\n "
-    "-show-instr {:>32}\n -show-line {:>40}",
+    "-show-instr {:>32}\n -show-line {:>40}\n -failw=<val> {:>63}",
     "Display this information", "Output warning if program has multiple errors",
     "Output invalid OPCODES and the line number in source",
-    "Output instructions in binary", "Show entire line where error occured");
+    "Output instructions in binary", "Show entire line where error occured",
+    "Fail assembling when after specified number or more of errors");
 
 size_t errorCount = 0;
 
@@ -672,7 +676,6 @@ void ntokensize(std::vector<NToken> &tokens,
   BASE_OPCODE prevBase = BASE_OPCODE::NONE;
 
   while (it != inp.end()) {
-    std::println("IT: {}", *it);
     base = strToBASEOPCODE(*it);
 
     if (base != BASE_OPCODE::NONE) {
@@ -935,6 +938,7 @@ int main(int argc, char *argv[]) {
       SHOW_LINE = true;
       continue;
     }
+
     if (std::filesystem::exists(argv[i])) {
       std::println("ERROR: FILE: <IAS source file> must NOT come before "
                    "arguments \nAssembler terminated",
@@ -942,16 +946,37 @@ int main(int argc, char *argv[]) {
       return EXIT_FAILURE;
     }
 
+    std::string arg = argv[i];
+
+    std::string failArg;
+
+    std::string failArgNum;
+
+    for (const char &c : arg) {
+      if (failArg == "-failw=") {
+        FAIL_WHEN = true;
+      }
+      if (FAIL_WHEN) {
+        failArgNum += c;
+      } else {
+        failArg += c;
+      }
+    }
+    if (FAIL_WHEN) {
+      FAIL_COUNT = std::stoi(failArgNum);
+      continue;
+    }
+
     std::println("ERROR: UNKOWN OPTION: \"{}\"\nAssembler terminated", argv[i]);
     return EXIT_FAILURE;
   }
 
-  if (argc > 5) {
-    std::println("ERROR: too many args");
-    std::println("Expected: iasm [options] <IAS source file>");
-    std::println("{}", options);
-    return EXIT_FAILURE;
-  }
+  // if (argc > 6) {
+  // std::println("ERROR: too many args");
+  // std::println("Expected: iasm [options] <IAS source file>");
+  // std::println("{}", options);
+  // return EXIT_FAILURE;
+  // }
 
   if (!std::filesystem::exists(argv[argc - 1])) {
     std::println(
@@ -999,6 +1024,11 @@ int main(int argc, char *argv[]) {
     std::println("\n\033[31mWARNING:\033[34m program assembled with \033[31m{} "
                  "\033[34merrors\nProgram may not run correctly!",
                  errorCount);
+  }
+
+  if (FAIL_WHEN && errorCount >= FAIL_COUNT) {
+    std::println("\n\033[31mAssembling Failed");
+    return EXIT_FAILURE;
   }
 
   std::println("\n\033[32mAssembling Success");
