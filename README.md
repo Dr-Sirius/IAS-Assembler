@@ -1,5 +1,5 @@
 # IAS-Assembler
-This is an Assembler for the Von Neumann IAS computer Instruction Set
+An Assembler for the Von Neumann IAS computer Instruction Set. It implements all 21 instructions, and assembles them down to "machine code" readable by the <ins>[IAS-Emulator](https://github.com/Dr-Sirius/IAS-Emulator)</ins>.
 
 # Why?
 I created an <ins>[IAS-Emulator](https://github.com/Dr-Sirius/IAS-Emulator)</ins>, however the only means to write programs was by hand in the actual code of the program. As a solution to my suffering I built this assembler. The assembler takes a source file and converts it into binary files readable by the emulator. Making it much easier to write programs.
