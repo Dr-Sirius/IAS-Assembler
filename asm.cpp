@@ -31,7 +31,7 @@ std::string options = std::format(
     "-show-instr {:>32}\n -show-line {:>40}\n -failw=<val> {:>63}",
     "Display this information", "Output warning if program has multiple errors",
     "Output invalid OPCODES and the line number in source",
-    "Output warning if memory overwrites instructions",
+    "Output warning if different lines overwrite memory addresses",
     "Output instructions in binary", "Show entire line where error occured",
     "Fail assembling when after specified number or more of errors");
 
@@ -1032,7 +1032,8 @@ int main(int argc, char *argv[]) {
 
     for (size_t x = 0; x < tk.size(); ++x) {
       for (size_t y = x + 1; y < tk.size(); ++y) {
-        if (tk[x].loc == tk[y].loc && tk[x].type != tk[y].type) {
+        if (tk[x].loc == tk[y].loc &&
+            (tk[x].type != tk[y].type || tk[x].line != tk[y].line)) {
           over = true;
           locs.insert(tk[x].loc.getVal());
           overLine.insert(tk[x].line);
