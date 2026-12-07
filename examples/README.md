@@ -10,6 +10,10 @@
     - Finds the nth fibonacci number using an iterative algorithm, results stored in mem address 0
     - `fib(n)`
     - `fib(8) = 21`
+- [factorial](factorial.is)
+    - Finds the factorial of n, result stored in mem address 2
+    - `factorial(n) // n!`
+    - `factorial(5) = 120`
 
 ## IAS Instruction Set
 
@@ -43,7 +47,7 @@
 | Instruction     | OPCODE      | Description                            |
 | :------------:   | :----------:| :---------------:                     |
 | JUMP M(X,0:19)   | 0000 1101   | Jump to M(X) left instr               |
-| JUMP M(X,20:19)  | 0000 1110   | Jump to M(X) right instr              |
+| JUMP M(X,20:39)  | 0000 1110   | Jump to M(X) right instr              |
 | JUMP +M(X,0:19)  | 0000 1111   | IF AC >= 0, Jump to M(X) left instr   |
 | JUMP +M(X,20:39) | 0001 0000   | IF AC >= 0, Jump to M(X) right instr  |
 
