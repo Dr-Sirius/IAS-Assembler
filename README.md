@@ -31,11 +31,13 @@ and two files should be created
 > `.imm` stands for IAS memory map & `iim` stands for IAS instruction map
 
 ### Assembling Errors
-The assembler using the `-warn-num` and/or `-warn-line` command line arguments will output issues with the program
+Using the `-warn-xxx` class of options will output any issues with the program, including warnings and errors.
 
 Assuming the errors are not critical, the program will assemble successfully.
 
 However, the assembled program may not behave correctly when ran using the [IAS-Emulator](https://github.com/Dr-Sirius/IAS-Emulator)
+
+Using the `-failw=\<num\>` option will cause the assembler to fail when the error count is equal-to or greater than the provided number
 
 ### Usage
 The assembler has support for command line args with the following options
@@ -47,7 +49,7 @@ The assembler has support for command line args with the following options
 | -warn-over     | Output warning if different lines overwrite memory addresses   |
 | -show-instr    | Output instructions in binary                                  |
 | -show-line     | Show entire line where error occured                           |
-| -failw=\<num\>   | Fail assembling when after specified number or more of errors|
+| -failw=\<num\> | Fail assembling when error count >= number                     |
 
 Usage of the args looks like
 `Usage: iasm [options] <IAS source file>`
@@ -68,4 +70,4 @@ The program can be built by calling
 ```
 make
 ```
-By default, the assembler is built with gcc
+By default, the assembler is built with g++/gcc
