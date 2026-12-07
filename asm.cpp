@@ -8,12 +8,14 @@
 #include <iostream>
 #include <print>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 using std::ifstream;
 
 bool WARN_NUM = false;
 bool WARN_LINE = false;
+bool WARN_OVER = false;
 bool SHOW_INSTR = false;
 bool SHOW_LINE = false;
 bool FAIL_WHEN = false;
@@ -25,9 +27,11 @@ std::vector<std::string> fileContents;
 
 std::string options = std::format(
     "Options:\n -help {:>33}\n -warn-num {:>50}\n -warn-line {:>56}\n "
+    "-warn-over {:>52}\n "
     "-show-instr {:>32}\n -show-line {:>40}\n -failw=<val> {:>63}",
     "Display this information", "Output warning if program has multiple errors",
     "Output invalid OPCODES and the line number in source",
+    "Output warning if memory overwrites instructions",
     "Output instructions in binary", "Show entire line where error occured",
     "Fail assembling when after specified number or more of errors");
 
@@ -900,26 +904,12 @@ std::string removeExtension(std::string file) {
   return str;
 }
 
-int main(int argc, char *argv[]) {
-
-  if (argc == 1) {
-    std::println("ERROR: no input files");
-    std::println("Expected: iasm [options] <IAS source file>");
-    std::println("{}", options);
-    return EXIT_FAILURE;
-  }
-
-  if (argc == 2 && !strcmp(argv[1], "-help")) {
-    std::println("Usage: iasm [options] <IAS source file>");
-    std::println("{}", options);
-    return EXIT_SUCCESS;
-  }
-
+void setFlags(int argc, char *argv[]) {
   for (size_t i = 1; i < argc - 1; ++i) {
     if (!strcmp(argv[i], "-help")) {
       std::println("Usage: iasm [options] <IAS source file>");
       std::println("{}", options);
-      return EXIT_SUCCESS;
+      exit(EXIT_SUCCESS);
     }
     if (!strcmp(argv[i], "-warn-num")) {
       WARN_NUM = true;
@@ -929,6 +919,12 @@ int main(int argc, char *argv[]) {
       WARN_LINE = true;
       continue;
     }
+
+    if (!strcmp(argv[i], "-warn-over")) {
+      WARN_OVER = true;
+      continue;
+    }
+
     if (!strcmp(argv[i], "-show-instr")) {
       SHOW_INSTR = true;
       continue;
@@ -943,7 +939,7 @@ int main(int argc, char *argv[]) {
       std::println("ERROR: FILE: <IAS source file> must NOT come before "
                    "arguments \nAssembler terminated",
                    argv[i]);
-      return EXIT_FAILURE;
+      exit(EXIT_FAILURE);
     }
 
     std::string arg = argv[i];
@@ -968,8 +964,26 @@ int main(int argc, char *argv[]) {
     }
 
     std::println("ERROR: UNKOWN OPTION: \"{}\"\nAssembler terminated", argv[i]);
+    exit(EXIT_FAILURE);
+  }
+}
+
+int main(int argc, char *argv[]) {
+
+  if (argc == 1) {
+    std::println("ERROR: no input files");
+    std::println("Expected: iasm [options] <IAS source file>");
+    std::println("{}", options);
     return EXIT_FAILURE;
   }
+
+  if (argc == 2 && !strcmp(argv[1], "-help")) {
+    std::println("Usage: iasm [options] <IAS source file>");
+    std::println("{}", options);
+    return EXIT_SUCCESS;
+  }
+
+  setFlags(argc, argv);
 
   // if (argc > 6) {
   // std::println("ERROR: too many args");
@@ -1011,6 +1025,23 @@ int main(int argc, char *argv[]) {
 
   // convertTokensToBytes(tokens, removeExtension(argv[argc - 1]));
 
+  bool over = false;
+  std::set<int64_t> locs;
+  std::unordered_set<int32_t> overLine;
+  if (WARN_OVER) {
+
+    for (size_t x = 0; x < tk.size(); ++x) {
+      for (size_t y = x + 1; y < tk.size(); ++y) {
+        if (tk[x].loc == tk[y].loc && tk[x].type != tk[y].type) {
+          over = true;
+          locs.insert(tk[x].loc.getVal());
+          overLine.insert(tk[x].line);
+          overLine.insert(tk[y].line);
+        }
+      }
+    }
+  }
+
   tokensToBytes(tk, removeExtension(argv[argc - 1]));
 
   if (WARN_LINE && errorCount > 0) {
@@ -1020,8 +1051,23 @@ int main(int argc, char *argv[]) {
     }
   }
 
+  if (over) {
+    errorCount++;
+    std::vector<int64_t> ov(overLine.begin(), overLine.end());
+    std::println("\n\033[31mERROR:\033[0m There is {} overwrite(s) at memory "
+                 "location(s):\033[0m {}\t",
+                 locs.size(), locs);
+
+    for (size_t l = 0; l < ov.size(); l += 2) {
+      std::println("\t\033[33mOverwrite on lines:\033[0m "
+                   "{}|\033[90m{}\033[0m&& \033[0m {}|\033[90m{}",
+                   ov[l], fileContents[ov[l] - 1], ov[l + 1],
+                   fileContents[ov[l + 1] - 1]);
+    }
+  }
+
   if (WARN_NUM && errorCount > 0) {
-    std::println("\n\033[31mWARNING:\033[34m program assembled with \033[31m{} "
+    std::println("\n\033[33mWARNING:\033[34m program assembled with \033[31m{} "
                  "\033[34merrors\nProgram may not run correctly!",
                  errorCount);
   }

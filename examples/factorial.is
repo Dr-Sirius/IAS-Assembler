@@ -1,0 +1,12 @@
+; Computes N factorial
+000 5 ; n
+001 1 ; const
+002 1 ; result
+003 1 ; i
+
+004 LOAD M(0) SUB M(3) ; Compare n with I
+005 JUMP +M(6,0:19) HALT ; If >= 0, jump to next line
+006 LOAD MQ,M(3) MUL M(2) ; load and multiply i by result
+007 LOAD MQ STOR M(2) ; load MQ val in AC, then store in result
+008 LOAD M(3) ADD M(1) ; load and increment i
+009 STOR M(3) JUMP M(4,0:19) ; store in i, then jump to start of loop
