@@ -6,4 +6,9 @@
 ; test error/warning output with following incorrect OPCODES
 001 LOAD MG(10) ADD MG(0)
 
-005 LOAD MZ(5) STOR MM(55)
+005 LOD MZ(5) STOR MM(55)
+
+; test error/warning output with following memory overwrite
+005 LOADS M(5) STOR M(55)
+
+000 5

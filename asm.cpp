@@ -37,8 +37,6 @@ std::string options = std::format(
 
 size_t errorCount = 0;
 
-enum class TOKEN_TYPE { OPCODE, ARG, MARG, LOC, VAR, NONE };
-
 enum class NTOKEN_TYPE { OPCODE, VAR, NONE };
 
 struct int40_t {
@@ -882,7 +880,8 @@ void tokensToBytes(const std::vector<NToken> &tokens, std::string fileName) {
 }
 
 /**
- * @brief Removes the extension from a provided file string
+ * @brief Removes the extension from a provided file string, assumes file does
+ * not sepperate contents period "hello.world.txt"
  *
  * @param file string containing the file name + extension
  * #### Usage:
@@ -968,19 +967,18 @@ void setFlags(int argc, char *argv[]) {
   }
 }
 
-int main(int argc, char *argv[]) {
-
+void checkCLA(int argc, char *argv[]) {
   if (argc == 1) {
     std::println("ERROR: no input files");
     std::println("Expected: iasm [options] <IAS source file>");
     std::println("{}", options);
-    return EXIT_FAILURE;
+    exit(EXIT_FAILURE);
   }
 
   if (argc == 2 && !strcmp(argv[1], "-help")) {
     std::println("Usage: iasm [options] <IAS source file>");
     std::println("{}", options);
-    return EXIT_SUCCESS;
+    exit(EXIT_SUCCESS);
   }
 
   setFlags(argc, argv);
@@ -989,15 +987,73 @@ int main(int argc, char *argv[]) {
   // std::println("ERROR: too many args");
   // std::println("Expected: iasm [options] <IAS source file>");
   // std::println("{}", options);
-  // return EXIT_FAILURE;
+  // exit(EXIT_FAILURE);
   // }
 
   if (!std::filesystem::exists(argv[argc - 1])) {
     std::println(
         "ERROR: FILE: \"{}\" is not a valid file\nAssembler terminated",
         argv[argc - 1]);
-    return EXIT_FAILURE;
+    exit(EXIT_FAILURE);
   }
+}
+
+void checkFlags(std::vector<NToken> &tk) {
+  bool over = false;
+  std::set<int64_t> locs;
+  std::unordered_set<int32_t> overLine;
+  if (WARN_OVER) {
+
+    for (size_t x = 0; x < tk.size(); ++x) {
+      for (size_t y = x + 1; y < tk.size(); ++y) {
+        if (tk[x].loc == tk[y].loc &&
+            (tk[x].type != tk[y].type || tk[x].line != tk[y].line)) {
+          over = true;
+          locs.insert(tk[x].loc.getVal());
+          overLine.insert(tk[x].line);
+          overLine.insert(tk[y].line);
+        }
+      }
+    }
+  }
+
+  if (WARN_LINE && errorCount > 0) {
+    std::println("\nErrors:");
+    for (std::string s : errorBuffer) {
+      std::println("\t{}", s);
+    }
+  }
+
+  if (over) {
+    std::vector<int64_t> ov(overLine.begin(), overLine.end());
+    std::println("\n\033[31mERROR:\033[0m There is {} overwrite(s) at memory "
+                 "location(s):\033[0m {}\t",
+                 locs.size(), locs);
+
+    for (size_t l = 0; l < ov.size(); l += 2) {
+      errorCount++;
+      std::println("\t\033[33mOverwrite on lines:\033[0m "
+                   "{}|\033[90m{}\033[0m &&\033[0m {}|\033[90m{}",
+                   ov[l], fileContents[ov[l] - 1], ov[l + 1],
+                   fileContents[ov[l + 1] - 1]);
+    }
+  }
+
+  if (WARN_NUM && errorCount > 0) {
+    std::println("\n\033[33mWARNING:\033[34m program assembled with \033[31m{} "
+                 "\033[34merrors\nProgram may not run correctly!",
+                 errorCount);
+  }
+
+  if (FAIL_WHEN && errorCount >= FAIL_COUNT) {
+    std::println("\n\033[31mAssembling Failed");
+    exit(EXIT_FAILURE);
+  }
+}
+
+int main(int argc, char *argv[]) {
+
+  checkCLA(argc, argv);
 
   ifstream file(argv[argc - 1]);
   std::string st;
@@ -1017,66 +1073,9 @@ int main(int argc, char *argv[]) {
     ++lineNumber;
   }
 
-  // for (const NToken &t : tk) {
-  // std::println("TYPE: {}, VAL: {}, LOC: {}, LINE: {}, OP: {}",
-  // (int32_t)t.type, t.val.getVal(), t.loc.getVal(), t.line,
-  // (int8_t)t.op);
-  // }
-
-  // convertTokensToBytes(tokens, removeExtension(argv[argc - 1]));
-
-  bool over = false;
-  std::set<int64_t> locs;
-  std::unordered_set<int32_t> overLine;
-  if (WARN_OVER) {
-
-    for (size_t x = 0; x < tk.size(); ++x) {
-      for (size_t y = x + 1; y < tk.size(); ++y) {
-        if (tk[x].loc == tk[y].loc &&
-            (tk[x].type != tk[y].type || tk[x].line != tk[y].line)) {
-          over = true;
-          locs.insert(tk[x].loc.getVal());
-          overLine.insert(tk[x].line);
-          overLine.insert(tk[y].line);
-        }
-      }
-    }
-  }
-
   tokensToBytes(tk, removeExtension(argv[argc - 1]));
 
-  if (WARN_LINE && errorCount > 0) {
-    std::println("\nErrors:");
-    for (std::string s : errorBuffer) {
-      std::println("\t{}", s);
-    }
-  }
-
-  if (over) {
-    errorCount++;
-    std::vector<int64_t> ov(overLine.begin(), overLine.end());
-    std::println("\n\033[31mERROR:\033[0m There is {} overwrite(s) at memory "
-                 "location(s):\033[0m {}\t",
-                 locs.size(), locs);
-
-    for (size_t l = 0; l < ov.size(); l += 2) {
-      std::println("\t\033[33mOverwrite on lines:\033[0m "
-                   "{}|\033[90m{}\033[0m&& \033[0m {}|\033[90m{}",
-                   ov[l], fileContents[ov[l] - 1], ov[l + 1],
-                   fileContents[ov[l + 1] - 1]);
-    }
-  }
-
-  if (WARN_NUM && errorCount > 0) {
-    std::println("\n\033[33mWARNING:\033[34m program assembled with \033[31m{} "
-                 "\033[34merrors\nProgram may not run correctly!",
-                 errorCount);
-  }
-
-  if (FAIL_WHEN && errorCount >= FAIL_COUNT) {
-    std::println("\n\033[31mAssembling Failed");
-    return EXIT_FAILURE;
-  }
+  checkFlags(tk);
 
   std::println("\n\033[32mAssembling Success");
 
